@@ -1,0 +1,4 @@
+#!/bin/sh
+# usage: ./trees jobs/2026 [port]     then open http://localhost:8000
+here=$(dirname "$0")
+exec "$here/.venv/bin/python" "$here/tools/web.py" "$@"

@@ -1,0 +1,33 @@
+{
+ "source": "tools/palette.mjs with Ptree colors/math.js",
+ "worst_pair_de2000": 17.9,
+ "colors": [
+  "#1c332e",
+  "#c4af1c",
+  "#a2a8e6",
+  "#2c22e7",
+  "#5a6857",
+  "#5c0300",
+  "#1d295a",
+  "#804f7c",
+  "#fd8298",
+  "#ab43e8",
+  "#7b9593",
+  "#5b6c00"
+ ],
+ "dark_worst_pair_de2000": 17.1,
+ "dark": [
+  "#def5e8",
+  "#3e6102",
+  "#343bf9",
+  "#dfa11a",
+  "#81555b",
+  "#bd96fe",
+  "#e4fb9d",
+  "#265e68",
+  "#e19796",
+  "#a87346",
+  "#a864a2",
+  "#81bbb6"
+ ]
+}

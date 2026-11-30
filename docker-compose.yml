@@ -1,0 +1,42 @@
+name: tree-routing
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop:
+    - ALL
+  tmpfs:
+    - /tmp
+
+services:
+  app:                          # code, map tiles, road graph and address points are in the image; only the job is a volume
+    <<: *hardened
+    build: .
+    restart: unless-stopped
+    user: www-data
+    sysctls:
+      - net.ipv4.ip_unprivileged_port_start=80   # lets the unprivileged user bind :80
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PYTHONDONTWRITEBYTECODE=1
+      - HOME=/tmp
+      - HOST=0.0.0.0
+      - PASSWORD=${PASSWORD:?Set PASSWORD in .env}   # the page shows home addresses; the tunnel makes it public
+    ports:
+      - ${LOCAL_PORT:-127.0.0.1:8080}:80   # direct access with no DNS or tunnel; .env picks the address per host
+    volumes:
+      - ./jobs:/app/jobs
+    cpus: 14     # a solve runs one search per core, solve_cores of them
+    mem_limit: 8g
+    pids_limit: 256
+
+  tunnel:
+    <<: *hardened
+    image: cloudflare/cloudflared
+    restart: unless-stopped
+    depends_on:
+      - app
+    command: tunnel run --token ${TUNNEL_TOKEN}
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN}
+    pids_limit: 128
+    mem_limit: 256m

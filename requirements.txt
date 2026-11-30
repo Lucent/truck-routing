@@ -1,0 +1,9 @@
+pyvalhalla
+duckdb
+usaddress-scourgify
+ortools
+olefile
+access-parser
+reportlab
+osmium
+openpyxl
