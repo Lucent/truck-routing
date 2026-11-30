@@ -1,0 +1,5 @@
+<form method="post" action="/import" enctype="multipart/form-data">
+$mode
+<label>Import stops <input type="file" name="file" accept=".xlsx,.est,.csv" required onchange="this.form.requestSubmit()"></label>
+the routing spreadsheet (.xlsx, its Delivery tab), a Streets &amp; Trips .est file or a stops CSV; replaces every stop. Locations already worked out are kept
+</form>

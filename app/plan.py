@@ -59,7 +59,8 @@ def _work(args):
 
 def _solve(job, seconds, as_drawn, floor, variant=VARIANTS[0]):
     """(objective, routes) from one search, or None if it found no plan. Objectives compare across variants."""
-    from ortools.constraint_solver import pywrapcp, routing_enums_pb2
+    from ortools.routing import enums_pb2
+    from ortools.routing.python import routing as engine
 
     index, secs, _ = _secs(job)
     stops = job.active()
@@ -69,65 +70,65 @@ def _solve(job, seconds, as_drawn, floor, variant=VARIANTS[0]):
     demand = [0] + [round(job.size(s) * 100) for s in stops]
     capacity = round(float(job.config["capacity"]) * 100)
 
-    manager = pywrapcp.RoutingIndexManager(len(node), trucks, 0)
-    routing = pywrapcp.RoutingModel(manager)
+    manager = engine.IndexManager(len(node), trucks, 0)
+    routing = engine.Model(manager)
 
     def transit(a, b):
-        i, j = manager.IndexToNode(a), manager.IndexToNode(b)
+        i, j = manager.index_to_node(a), manager.index_to_node(b)
         return round(secs[node[i]][node[j]]) + (service if i else 0)
 
-    t = routing.RegisterTransitCallback(transit)
+    t = routing.register_transit_callback(transit)
     # the truck a stop was drawn on in the .est is the plan to keep: arriving at it on any other truck costs
     # move_minutes of driving, so a stop changes truck only when that saves more
     drawn = [None] + [int(s["was_truck"]) if s["was_truck"].isdigit() else None for s in stops]
     move = int(job.config["move_minutes"]) * 60
     for v in range(trucks):
         def cost(a, b, v=v + 1):
-            k = manager.IndexToNode(b)
+            k = manager.index_to_node(b)
             return transit(a, b) + (move if drawn[k] and drawn[k] != v else 0)
-        routing.SetArcCostEvaluatorOfVehicle(routing.RegisterTransitCallback(cost), v)
-    routing.AddDimension(t, 0, 24 * 3600, True, "Time")
+        routing.set_arc_cost_evaluator_of_vehicle(routing.register_transit_callback(cost), v)
+    routing.add_dimension(t, 0, 24 * 3600, True, "Time")
     # balance: every second shaved off the longest route is worth this many seconds of total driving
     weight = int(job.config["balance"]) // 10
-    time = routing.GetDimensionOrDie("Time")
-    time.SetGlobalSpanCostCoefficient(weight)
+    time = routing.get_dimension_or_die("Time")
+    time.set_global_span_cost_coefficient(weight)
     if floor:
         # the S routes go wherever the special deliveries are; only the regular trucks are evened out
         for v in range(int(job.config["trucks"])):
-            time.SetCumulVarSoftLowerBound(routing.End(v), floor, weight)
+            time.set_cumul_var_soft_lower_bound(routing.end(v), floor, weight)
 
-    d = routing.RegisterUnaryTransitCallback(lambda a: demand[manager.IndexToNode(a)])
+    d = routing.register_unary_transit_callback(lambda a: demand[manager.index_to_node(a)])
     # capacity is a strong preference, not a limit: a plan always comes out, and a truck over it costs
     # ten hours of driving per item of overflow, so loads go past capacity only when nothing else fits
-    routing.AddDimensionWithVehicleCapacity(d, 0, [sum(demand)] * trucks, True, "Load")
-    load = routing.GetDimensionOrDie("Load")
+    routing.add_dimension_with_vehicle_capacity(d, 0, [sum(demand)] * trucks, True, "Load")
+    load = routing.get_dimension_or_die("Load")
     for v in range(trucks):
-        load.SetCumulVarSoftUpperBound(routing.End(v), capacity, 360)
+        load.set_cumul_var_soft_upper_bound(routing.end(v), capacity, 360)
 
     for n, s in enumerate(stops, start=1):
         allowed = job.allowed(s)
         fixed = (s["was_truck"] if as_drawn else s["truck"]).strip()
         if fixed.isdigit() and int(fixed) in allowed:
             allowed = [int(fixed)]
-        routing.VehicleVar(manager.NodeToIndex(n)).SetValues([-1] + [t - 1 for t in allowed])
+        routing.vehicle_var(manager.node_to_index(n)).set_values([-1] + [t - 1 for t in allowed])
 
-    params = pywrapcp.DefaultRoutingSearchParameters()
-    params.first_solution_strategy = getattr(routing_enums_pb2.FirstSolutionStrategy, variant[0])
-    params.local_search_metaheuristic = getattr(routing_enums_pb2.LocalSearchMetaheuristic, variant[1])
+    params = engine.default_routing_search_parameters()
+    params.first_solution_strategy = getattr(enums_pb2.FirstSolutionStrategy, variant[0])
+    params.local_search_metaheuristic = getattr(enums_pb2.LocalSearchMetaheuristic, variant[1])
     params.guided_local_search_lambda_coefficient = variant[2]
     params.time_limit.FromSeconds(seconds)
-    solution = routing.SolveWithParameters(params)
+    solution = routing.solve_with_parameters(params)
     if not solution:
         return None
 
     routes = {}
     for v in range(trucks):
-        ids, i = [], solution.Value(routing.NextVar(routing.Start(v)))
-        while not routing.IsEnd(i):
-            ids.append(int(stops[manager.IndexToNode(i) - 1]["id"]))
-            i = solution.Value(routing.NextVar(i))
+        ids, i = [], solution.value(routing.next_var(routing.start(v)))
+        while not routing.is_end(i):
+            ids.append(int(stops[manager.index_to_node(i) - 1]["id"]))
+            i = solution.value(routing.next_var(i))
         routes[v + 1] = ids
-    return solution.ObjectiveValue(), routes
+    return solution.objective_value(), routes
 
 
 def metrics(job):
@@ -173,6 +174,52 @@ def options(job, stop_id, top=6):
     return sorted(found, key=lambda o: o["added"])[:top]
 
 
+def changes(job, top=5):
+    """The few changes worth making by hand to a plan that is otherwise staying put: one stop moved to
+    another truck, or two stops on different trucks trading places. Each must save at least the config's
+    swap_minutes of driving, fit the trucks' capacity and keep special deliveries on the S routes.
+
+    Returns dicts, biggest saving first: saved (seconds of driving), stops (the ids that change truck),
+    and routes ({truck: ids} for the two trucks as they would become). Each is measured against the plan
+    as it stands, so after making one, ask again.
+    """
+    index, secs, _ = _secs(job)
+    least = int(job.config["swap_minutes"]) * 60
+    capacity = float(job.config["capacity"]) + 1e-9
+    routes = {t: job.routes.get(t, []) for t in job.vehicles()}
+    load = {t: sum(job.size(job.stop(i)) for i in ids) for t, ids in routes.items()}
+    where = {i: t for t, ids in routes.items() for i in ids}
+
+    def length(ids):
+        path = [0] + [index[i] for i in ids] + [0]
+        return sum(secs[a][b] for a, b in zip(path, path[1:]))
+
+    def slot(ids, i):
+        """ids with stop i put where it adds the least driving."""
+        return min((ids[:p] + [i] + ids[p:] for p in range(len(ids) + 1)), key=length)
+
+    now = {t: length(ids) for t, ids in routes.items()}
+    found = []
+    for a, x in where.items():
+        size_a, without_a = job.size(job.stop(a)), [i for i in routes[x] if i != a]
+        for y in job.allowed(job.stop(a)):
+            if y == x:
+                continue
+            if load[y] + size_a <= capacity:
+                new = {x: without_a, y: slot(routes[y], a)}
+                found.append({"saved": now[x] + now[y] - length(new[x]) - length(new[y]), "stops": [a], "routes": new})
+            for b in routes[y]:
+                # each pair once, and only where both trucks are allowed and still within capacity
+                if b < a or x not in job.allowed(job.stop(b)):
+                    continue
+                size_b = job.size(job.stop(b))
+                if load[x] - size_a + size_b > capacity or load[y] - size_b + size_a > capacity:
+                    continue
+                new = {x: slot(without_a, b), y: slot([i for i in routes[y] if i != b], a)}
+                found.append({"saved": now[x] + now[y] - length(new[x]) - length(new[y]), "stops": [a, b], "routes": new})
+    return sorted((f for f in found if f["saved"] >= least), key=lambda f: -f["saved"])[:top]
+
+
 def insert(job, stop_id, truck, position):
     job.routes.setdefault(truck, []).insert(position, int(stop_id))
     job.save_plan()
@@ -186,7 +233,35 @@ def remove(job, stop_id):
 
 
 def hm(seconds):
-    return "%d:%02d" % (seconds // 3600, seconds % 3600 // 60)
+    """A length of time, written so it cannot be read as a time of day: "4 h 43 min", "43 min"."""
+    h, m = int(seconds) // 3600, int(seconds) % 3600 // 60
+    return f"{h} h {m:02} min" if h else f"{m} min"
+
+
+def arrivals(job, ids):
+    """Seconds after leaving the depot at which a truck reaches each of its stops, and last the depot again."""
+    index, secs, _ = _secs(job)
+    service = int(job.config["minutes_per_stop"]) * 60
+    out, t, prev = [], 0, 0
+    for i in ids:
+        t += secs[prev][index[i]]
+        out.append(t)
+        t += service
+        prev = index[i]
+    return out + [t + secs[prev][0]]
+
+
+def clock(job, seconds, step=1):
+    """The time of day `seconds` after the trucks leave, as "1:40 pm"; step rounds it down to that many minutes."""
+    h, m = map(int, job.config["depart"].split(":"))
+    minutes = (h * 60 + m + int(seconds) // 60) // step * step
+    return "%d:%02d %s" % ((minutes // 60 - 1) % 12 + 1, minutes % 60, "am" if minutes // 60 % 24 < 12 else "pm")
+
+
+def window(job, seconds):
+    """The hour a customer is told to expect the truck: from the half hour before its arrival."""
+    start = int(seconds) // 1800 * 1800
+    return f"{clock(job, start)} to {clock(job, start + 3600)}"
 
 
 def area(job, ids):

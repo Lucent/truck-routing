@@ -1,9 +1,0 @@
-*
-!requirements.txt
-!tools
-!static
-!tiles
-!osm/valhalla/tiles
-!data/addresses.parquet
-!data/backdrop.json
-**/__pycache__

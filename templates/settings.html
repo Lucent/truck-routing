@@ -1,0 +1,25 @@
+<h3>Settings</h3>
+<form method="post" action="/settings">
+<fieldset class="fields"><legend>Trucks</legend>
+<label for="trucks">Regular trucks</label><input id="trucks" name="trucks" type="number" min="1" value="$trucks" required>
+<label for="capacity">Each truck holds</label><input id="capacity" name="capacity" type="number" min="0" step="any" value="$capacity" required>
+<label for="sizes">Truck space per item</label><input id="sizes" name="sizes" value="$sizes" required>
+<label for="depart">Trucks leave at</label><input id="depart" name="depart" type="time" value="$depart" required>
+<label for="minutes_per_stop">Minutes at each stop</label><input id="minutes_per_stop" name="minutes_per_stop" type="number" min="0" value="$minutes_per_stop" required>
+<p>Truck space is by item-code prefix, with <code>default</code> for every other prefix.</p>
+</fieldset>
+<fieldset class="fields"><legend>S routes</legend>
+<label for="special_trucks">S routes</label><input id="special_trucks" name="special_trucks" type="number" min="0" value="$special_trucks" required>
+<label for="special_items">Items that ride only the S routes</label><textarea id="special_items" name="special_items" rows="3">$special_items</textarea>
+$special_flags
+<p>Stops carrying any of these item codes, or imported on the special-delivery pin, ride only the S routes, split between them however is shortest.</p>
+</fieldset>
+<fieldset class="fields"><legend>Solving</legend>
+<label for="solve_minutes">Solve for minutes</label><input id="solve_minutes" name="solve_minutes" type="number" min="1" step="any" value="$solve_minutes" required>
+<label for="solve_cores">Parallel searches</label><input id="solve_cores" name="solve_cores" type="number" min="1" max="16" value="$solve_cores" required>
+<label for="move_minutes">Move a drawn stop only to save</label><input id="move_minutes" name="move_minutes" type="number" min="0" value="$move_minutes" required>
+<label for="swap_minutes">Offer a hand change only to save</label><input id="swap_minutes" name="swap_minutes" type="number" min="0" value="$swap_minutes" required>
+<p>Both savings are minutes of driving. For a drawn stop, 0 lets the solver redraw every truck and a large number keeps every stop on the truck its source gave it. A hand change is one listed under Worthwhile changes.</p>
+</fieldset>
+<button>Save settings</button> takes effect at the next solve
+</form>

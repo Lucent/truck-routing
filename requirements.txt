@@ -1,9 +1,7 @@
 pyvalhalla
 duckdb
-usaddress-scourgify
 ortools
+reportlab
 olefile
 access-parser
-reportlab
-osmium
 openpyxl

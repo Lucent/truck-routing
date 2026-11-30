@@ -1,7 +1,8 @@
 // Download vector map tiles for the delivery area from the public Protomaps build
-// into tiles/{z}/{x}/{y}.mvt.gz, so the web map works with no internet.
+// into data/tiles/{z}/{x}/{y}.mvt.gz, so the web map works with no internet.
 //
-// usage: node tools/fetch_tiles.mjs [BUILD]      BUILD like 20261129, from https://maps.protomaps.com/builds
+// usage: node scripts/fetch_tiles.mjs [BUILD]      BUILD like 20261129, from https://maps.protomaps.com/builds
+// needs: npm install --prefix vendor pmtiles
 //
 // Only tile coordinates are requested; nothing about the deliveries is sent.
 import { existsSync } from "node:fs";
@@ -13,7 +14,7 @@ const build = process.argv[2] || "20261129";
 // everywhere the address data reaches and a little past it: Etowah and Athens to Greeneville, Jellico to the Smokies
 const [west, south, east, north] = [-85.0, 35.15, -82.9, 36.65];
 const MAXZOOM = 15;
-const root = new URL("../tiles/", import.meta.url).pathname;
+const root = new URL("../data/tiles/", import.meta.url).pathname;
 
 const col = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);
 const row = (lat, z) => Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * 2 ** z);

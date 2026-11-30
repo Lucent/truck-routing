@@ -1,0 +1,9 @@
+<h1>Past years</h1>
+<p>Drop Streets &amp; Trips .est files from earlier years here, as many at once as you like. They are saved under
+their own file names and kept apart from the current job: nothing is imported, solved or replaced.</p>
+<form method="post" action="/archive" enctype="multipart/form-data">
+<label class="drop">Drop .est files here, or choose them
+<input type="file" name="file" accept=".est" multiple required onchange="this.form.requestSubmit()"></label>
+</form>
+<h2>$count saved</h2>
+<table><thead><tr><th>File<th class="n">Size<th>Saved<tbody>$rows</table>

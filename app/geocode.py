@@ -15,14 +15,16 @@ match values, best to worst:
 """
 import csv
 import difflib
+import json
 import re
 import sys
 from pathlib import Path
 
 import duckdb
-from scourgify.address_constants import STREET_TYPE_ABBREVIATIONS as TYPES
 
 ROOT = Path(__file__).resolve().parent.parent
+# every spelling of a street type and its USPS abbreviation: AVENUE, AVENU and AVE are all AVE
+TYPES = json.loads((Path(__file__).parent / "street_types.json").read_text())
 ADDRESSES = ROOT / "data" / "addresses.parquet"
 
 DIRS = {"N", "S", "E", "W", "NE", "NW", "SE", "SW", "NORTH", "SOUTH", "EAST", "WEST",

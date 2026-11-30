@@ -8,25 +8,35 @@ x-hardened: &hardened
     - /tmp
 
 services:
-  app:                          # code, map tiles, road graph and address points are in the image; only the job is a volume
+  app:                          # stock python + mounted code, data and packages, no image build; ./install.sh fills ./lib
     <<: *hardened
-    build: .
+    image: python:slim
+    init: true
     restart: unless-stopped
     user: www-data
+    working_dir: /app
+    command: ["python", "app/server.py", "jobs/current", "80"]
     sysctls:
       - net.ipv4.ip_unprivileged_port_start=80   # lets the unprivileged user bind :80
     environment:
       - PYTHONUNBUFFERED=1
-      - PYTHONDONTWRITEBYTECODE=1
+      - PYTHONDONTWRITEBYTECODE=1   # keeps the ro code mount free of __pycache__
+      - PYTHONPATH=/app/lib
       - HOME=/tmp
       - HOST=0.0.0.0
+      - TZ=America/New_York   # every time shown, and the 6 pm Sunday endgame, is Knoxville time
       - PASSWORD=${PASSWORD:?Set PASSWORD in .env}   # the page shows home addresses; the tunnel makes it public
     ports:
       - ${LOCAL_PORT:-127.0.0.1:8080}:80   # direct access with no DNS or tunnel; .env picks the address per host
     volumes:
+      - ./app:/app/app:ro
+      - ./static:/app/static:ro
+      - ./templates:/app/templates:ro
+      - ./data:/app/data:ro
+      - ./lib:/app/lib:ro
       - ./jobs:/app/jobs
-    cpus: 14     # a solve runs one search per core, solve_cores of them
-    mem_limit: 8g
+    cpus: 18     # a solve runs one search per core, solve_cores of them (16 by default)
+    mem_limit: 4g   # the server idles small; this is headroom for a solve's parallel searches
     pids_limit: 256
 
   tunnel:

@@ -6,7 +6,9 @@ export function style(flavor, sources, overlay) {
 	const labels = base.findIndex((layer) => layer.type === "symbol");
 	return {
 		version: 8,
-		glyphs: `${location.origin}/static/fonts/{fontstack}/{range}.pbf`,
+		// Map label fonts come from Protomaps' own host, not from this server. With no internet the
+		// request fails and MapLibre draws the labels itself in the browser's sans-serif.
+		glyphs: "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf",
 		sprite: `${location.origin}/static/sprites/${flavor}`,
 		sources: {
 			protomaps: { type: "vector", tiles: [`${location.origin}/tiles/{z}/{x}/{y}.mvt`], maxzoom: 15, attribution: "© OpenStreetMap contributors, Protomaps" },

@@ -1,6 +1,6 @@
 // Pick route colors that stay apart under deuteranopia, using Ptree's color math.
 //
-// usage: node tools/palette.mjs [PTREE_DIR] > tools/palette.json
+// usage: node scripts/palette.mjs [PTREE_DIR] > app/palette.json
 //
 // Two sets: "colors" for white paper and the light map, "dark" for the dark map.
 // Candidates are OKLCH colors inside sRGB with enough contrast against their ground.
@@ -62,7 +62,7 @@ function search(ground) {
 const light = search([1, 1, 1]);
 const dark = search([0.015, 0.015, 0.018]);
 console.log(JSON.stringify({
-	source: "tools/palette.mjs with Ptree colors/math.js",
+	source: "scripts/palette.mjs with Ptree colors/math.js",
 	worst_pair_de2000: light.worst,
 	colors: light.colors,
 	dark_worst_pair_de2000: dark.worst,

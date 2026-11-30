@@ -4,7 +4,7 @@ usage: map.py JOBDIR        writes JOBDIR/pdf/overview-map.pdf
 
 The PDF has the whole delivery area on page 1 and the stops near the depot on page 2.
 html() builds the markup the web page's MapLibre map starts from (static/map.js).
-Colors come from tools/palette.json (chosen to stay apart under deuteranopia); each
+Colors come from colors.py (chosen to stay apart under deuteranopia); each
 stop also carries its truck number so color is never the only cue.
 """
 import json
@@ -19,11 +19,10 @@ from reportlab.pdfgen import canvas
 
 import matrix
 import plan
+from colors import DARK, PALETTE
 from job import Job
 
 ROOT = Path(__file__).resolve().parent.parent
-_palette = json.loads((Path(__file__).parent / "palette.json").read_text())
-PALETTE, DARK = _palette["colors"], _palette["dark"]
 W, H = landscape(letter)
 MARGIN, LEGEND = 24, 150
 
@@ -34,10 +33,6 @@ def color(truck):
 
 def text_on(c):
     return white if 0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue < 0.45 else black
-
-
-def ink(hexcolor):
-    return "white" if text_on(HexColor(hexcolor)) == white else "black"
 
 
 def decode(shape):
@@ -92,17 +87,6 @@ def views(job):
 
 
 # ---- web
-
-def css():
-    """Truck colors for both themes, and the rule that singles out a truck being pointed at."""
-    trucks = range(1, len(PALETTE) + 1)
-    out = [f'[data-truck="{t}"] {{ --c: light-dark({PALETTE[t - 1]}, {DARK[t - 1]}); '
-           f'--ink: light-dark({ink(PALETTE[t - 1])}, {ink(DARK[t - 1])}); }}' for t in trucks]
-    out += [f':root:has([data-truck="{t}"]:hover) #map a:not([data-truck="{t}"]) {{ opacity: .12; }}\n'
-            f':root:has([data-truck="{t}"]:hover) #map a[data-truck="{t}"] '
-            f'{{ inline-size: auto; block-size: auto; min-inline-size: 1.5em; color: var(--ink); z-index: 2; }}' for t in trucks]
-    return "\n".join(out)
-
 
 def html(job, href="/truck/{}"):
     """Markup for the web map: stops as links carrying their coordinates, routes as GeoJSON,

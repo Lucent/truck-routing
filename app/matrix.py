@@ -10,16 +10,16 @@ import json
 import sys
 from pathlib import Path
 
-import valhalla
-
 ROOT = Path(__file__).resolve().parent.parent
-TILES = ROOT / "osm" / "valhalla" / "tiles"
+TILES = ROOT / "data" / "valhalla"
 # bump when drive times are computed differently, so cached matrices are rebuilt
 VERSION = 2
 
 
 def actor():
-    # one per call: an Actor is not safe to share between the web server's threads
+    # imported here so that reading VERSION costs nothing: Valhalla is large and only tasks in work.py route
+    import valhalla
+    # one per call: an Actor is not safe to share between threads
     # config is built here so the folder works wherever it is copied
     config = valhalla.get_config(tile_extract="", tile_dir=str(TILES), verbose=False)
     config["service_limits"]["auto"]["max_matrix_location_pairs"] = 250000

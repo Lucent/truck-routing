@@ -1,6 +1,7 @@
 """Extract the printed map's backdrop (major roads and town names) from the OpenStreetMap extract.
 
-usage: backdrop.py          writes data/backdrop.json from osm/tennessee-latest.osm.pbf
+usage: backdrop.py          writes data/backdrop.json from data/tennessee-latest.osm.pbf
+needs: pip install osmium
 
 Run again only after downloading a newer extract. The web map does not use this; it
 draws from the vector tiles fetched by fetch_tiles.mjs.
@@ -21,7 +22,7 @@ def inside(lon, lat):
 
 def main():
     roads, towns = [], []
-    src = osmium.FileProcessor(str(ROOT / "osm" / "tennessee-latest.osm.pbf")) \
+    src = osmium.FileProcessor(str(ROOT / "data" / "tennessee-latest.osm.pbf")) \
         .with_locations() \
         .with_filter(osmium.filter.KeyFilter("highway", "place"))
     for o in src:

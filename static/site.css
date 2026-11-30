@@ -1,0 +1,82 @@
+:root { font-family: system-ui; color-scheme: light; }
+:root:has(#dark:checked) { color-scheme: dark; }
+/* one content column; the header and the print bar run edge to edge and pad themselves in to it */
+:root { --column: 75rem; --gutter: max(1rem, calc((100vw - var(--column)) / 2)); --brand: #1f4d3a; }
+body { margin: 0; }
+main { padding: 0 var(--gutter) 3em; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: .5em 2em; padding: .8em var(--gutter); background: var(--brand); color: white; }
+header a { color: inherit; }
+header > a:first-child { display: flex; align-items: center; gap: .6em; text-decoration: none; }
+header svg { block-size: 2.4em; }
+header strong { display: block; font-size: 1.4em; }
+header nav { flex: 1; }
+header form { margin: 0; }
+header select { font: inherit; padding: .3em .5em; }
+nav { display: flex; flex-wrap: wrap; gap: .25em 1.2em; }
+body > nav { padding: .6em var(--gutter); border-block-end: 1px solid GrayText; }
+h2 { margin-block: 1.6em .5em; }
+
+/* the hand check: the list on one side, on the other a map of the checked row's spots */
+.checks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18em, 26em); gap: 1em; align-items: start; }
+#spot { position: sticky; inset-block-start: 1em; overflow: hidden; block-size: 26em; margin: 0; border: 1px solid GrayText; }
+#spot-canvas { position: absolute; inset: 0; }
+/* each spot is a shape with its name beside it: the location in use a disc, a pin a ring, the last import a square */
+#spot > [data-lon] { position: absolute; z-index: 1; translate: -50% -50%; inline-size: .9em; block-size: .9em; box-sizing: border-box; border: .2em solid CanvasText; border-radius: 1em; outline: 2px solid Canvas; background: CanvasText; }
+#spot > [data-kind=pin] { background: Canvas; }
+#spot > [data-kind=before] { border-radius: 0; background: Canvas; }
+#spot span { position: absolute; inset-inline-start: 1.2em; inset-block-start: -.6em; padding-inline: .3em; border: 1px solid CanvasText; background: Canvas; white-space: nowrap; }
+#spot > [data-kind=pin] span { inset-block-start: .7em; }
+#spot > [data-kind=before] span { inset-block-start: -1.9em; }
+/* controls take the page's text instead of the browser's smaller control font, with room to hit */
+button, input, textarea { font: inherit; }
+input, textarea { padding: .4em .5em; }
+button, ::file-selector-button { padding: .6em 1.3em; font-weight: 600; cursor: pointer; }
+form { margin-block: 1em; }
+/* browsers take dropped files only on the file input itself, so the input is the big dashed box */
+.drop { display: grid; gap: .5em; font-weight: 600; }
+.drop input { padding: 5em 1em; border: 3px dashed GrayText; border-radius: 1em; }
+progress { inline-size: min(30em, 60vw); block-size: 1.5em; vertical-align: middle; }
+table { border-collapse: collapse; }
+/* each route a column in its truck's color; a stop moving in is marked, one moving out struck through */
+.routes { display: grid; grid-template-columns: repeat(auto-fill, minmax(15em, 1fr)); gap: 1em; align-items: start; }
+.routes section, .since section { border: 1px solid GrayText; }
+.routes h4 { margin: 0; padding: .4em .7em; background: var(--c); color: var(--ink); }
+.routes h4 a { color: inherit; }
+.routes p, .routes ol, .routes ul { margin: .5em .7em; }
+.routes ol, .routes ul { padding-inline-start: 1.5em; }
+.leaving { list-style: none; padding-inline-start: 0; }
+ins { text-decoration: none; font-weight: bold; background: color-mix(in srgb, Mark 60%, transparent); }
+del { color: GrayText; }
+.since { display: grid; grid-template-columns: repeat(auto-fill, minmax(18em, 1fr)); gap: 1em; align-items: start; }
+.since h4 { margin: 0; padding: .4em .7em; }
+.since ul, .since p { margin: 0 .7em .7em; }
+.moves li { padding-block: .25em; border-inline-start: .4em solid var(--c); padding-inline-start: .5em; margin-block: .3em; }
+th, td { padding: .3em .7em; text-align: start; border-block-end: 1px solid color-mix(in srgb, GrayText 35%, transparent); }
+.n { text-align: end; font-variant-numeric: tabular-nums; }
+tr[data-truck] > :first-child, #map a { background: var(--c); color: var(--ink); }
+tr[data-truck] > :first-child a { color: inherit; }
+.fields { display: grid; grid-template-columns: max-content minmax(0, 24em); gap: .5em 1em; align-items: baseline; justify-content: start; }
+.fields button { grid-column: 2; justify-self: start; }
+/* settings come in groups; a note or a warning in a group runs under both of its columns */
+fieldset.fields { margin-block: 1em; padding: .8em 1.2em 1em; }
+fieldset.fields legend { font-weight: bold; }
+/* zero width with a full minimum: the note fills the two columns and wraps, without its length sizing them */
+.fields p { grid-column: 1 / -1; inline-size: 0; min-inline-size: 100%; margin: 0; }
+
+/* the main page is four sections in the order the work goes; a band opens each, and the bar under the header jumps to them */
+main > section { margin-block-start: 3em; }
+main > section > h2 { margin: 0 0 1em; padding: .4em .8em; background: color-mix(in srgb, var(--brand) 15%, Canvas); border-inline-start: .5em solid var(--brand); }
+main > nav { position: sticky; inset-block-start: 0; z-index: 3; padding-block: .6em; background: Canvas; border-block-end: 1px solid GrayText; }
+h3 { margin-block: 1.8em .5em; }
+
+#map { position: relative; overflow: hidden; block-size: 80vh; margin-block: 1em; margin-inline: 0; border: 1px solid GrayText; }
+#canvas { position: absolute; inset: 0; }
+#map > [data-lon] { position: absolute; z-index: 1; translate: -50% -50%; }
+/* a stop is a plain dot in its truck's color; pointing at a truck turns its dots into numbered bubbles (map.css) */
+#map a { inline-size: .8em; block-size: .8em; overflow: hidden; color: transparent; line-height: 1.5; border-radius: 1em; outline: 1.5px solid Canvas; text-align: center; text-decoration: none; font-weight: bold; }
+#map b { padding-inline: .3em; border: 2px solid CanvasText; background: Canvas; }
+[popover=hint] { position-area: block-start; position-try-fallbacks: flip-block, flip-inline; inset: auto; margin: .5em; }
+/* Sunday's question is the biggest thing on the page: the wrong answer reshuffles trucks already being loaded */
+.endgame { margin-block: 1em; padding: .5em 1.5em 1em; border: .4em solid Mark; font-size: larger; }
+.endgame legend { font-weight: bold; }
+.endgame label { display: block; margin-block: .7em; }

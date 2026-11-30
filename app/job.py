@@ -37,12 +37,16 @@ DEFAULT_CONFIG = {
     "special_trucks": 2,
     "special_items": ["C-57", "C-77", "B-10", "HM-3", "F-30", "B-7", "M-21", "F-13", "TT-86", "TT-97", "TT-103"],
     "capacity": 8,
+    # when the trucks leave the depot, 24-hour HH:MM: arrival times on pages and printouts count from it
+    "depart": "09:00",
     "minutes_per_stop": 20,
     # driving a stop must save before it leaves the truck it was drawn on in the .est
     "move_minutes": 5,
+    # driving a change made by hand must save to be offered: each one means re-tagging, re-staging and reprinting
+    "swap_minutes": 10,
     "solve_minutes": 5,
     # parallel searches per solve, one core each
-    "solve_cores": 12,
+    "solve_cores": 16,
     "balance": 50,
     "sizes": {"PT": 0.5, "M": 0.5, "C": 0.1, "D": 0.1, "TT": 0.1, "S": 0.1, "default": 1},
 }
@@ -172,20 +176,33 @@ class Job:
         """(index, seconds, miles): index maps stop id -> matrix row, the depot is id 0."""
         if self._times:
             return self._times
+        ids, points, key = self._points()
+        cache = self.dir / "matrix.json"
+        data = json.loads(cache.read_text()) if cache.exists() else {}
+        if data.get("key") != key:
+            # Valhalla works them out in a process of its own (work.py), from the stops as saved
+            import work
+            work.run("times", self.dir)
+            data = json.loads(cache.read_text())
+            assert data["key"] == key, "stops changed in memory without being saved"
+        self._times = ({i: n for n, i in enumerate(ids)}, data["seconds"], data["miles"])
+        return self._times
+
+    def _points(self):
+        """Stop ids in matrix order, their (lat, lon), and the key a cached matrix must carry to match them."""
+        import matrix
         depot = self.config["depot"]
         ids = [0] + [int(s["id"]) for s in self.located()]
         points = [(float(depot["lat"]), float(depot["lon"]))] + \
                  [(float(s["lat"]), float(s["lon"])) for s in self.located()]
+        return ids, points, hashlib.sha1(json.dumps([matrix.VERSION, points]).encode()).hexdigest()
+
+    def build_times(self):
+        """Compute the drive times and write matrix.json. Runs as a task in work.py."""
         import matrix
-        key = hashlib.sha1(json.dumps([matrix.VERSION, points]).encode()).hexdigest()
-        cache = self.dir / "matrix.json"
-        data = json.loads(cache.read_text()) if cache.exists() else {}
-        if data.get("key") != key:
-            secs, miles = matrix.matrix(points)
-            data = {"key": key, "seconds": secs, "miles": miles}
-            cache.write_text(json.dumps(data))
-        self._times = ({i: n for n, i in enumerate(ids)}, data["seconds"], data["miles"])
-        return self._times
+        _, points, key = self._points()
+        secs, miles = matrix.matrix(points)
+        (self.dir / "matrix.json").write_text(json.dumps({"key": key, "seconds": secs, "miles": miles}))
 
 
 def sizes(text):
