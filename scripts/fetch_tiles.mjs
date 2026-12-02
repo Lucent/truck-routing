@@ -2,13 +2,13 @@
 // into data/tiles/{z}/{x}/{y}.mvt.gz, so the web map works with no internet.
 //
 // usage: node scripts/fetch_tiles.mjs [BUILD]      BUILD like 20261129, from https://maps.protomaps.com/builds
-// needs: npm install --prefix vendor pmtiles
+// needs: ./install.sh (pmtiles comes from package.json)
 //
 // Only tile coordinates are requested; nothing about the deliveries is sent.
 import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
-import { PMTiles } from "../vendor/node_modules/pmtiles/dist/esm/index.js";
+import { PMTiles } from "../node_modules/pmtiles/dist/esm/index.js";
 
 const build = process.argv[2] || "20261129";
 // everywhere the address data reaches and a little past it: Etowah and Athens to Greeneville, Jellico to the Smokies

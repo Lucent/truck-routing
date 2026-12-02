@@ -9,7 +9,7 @@ Served at https://routing.lucent.tools (HTTP Basic; the app checks only the pass
 - Delivery addresses are private. Everything runs locally: no address goes to an outside geocoder or routing service. Never print stops, `.env` values or job files into a session.
 - The site runs from the docker host (`docker.bluff`, `/srv/docker/tree-routing`), which also runs the tunnel; that folder is the working copy. The same tunnel token must never run on two hosts at once: requests would split between two different jobs. Reach other machines with `ssh.exe`.
 - Web pages follow `~/Ptree/AGENTS.md` and `~/Ptable/STYLE.md`: semantic HTML, native controls, `system-ui`, no font sizes, state in the DOM, no speculative error handling. No headless browsers or screenshots; the user does visual checks. Test with curl.
-- Python packages live in `./lib`, filled by `./install.sh`; never system packages. Nothing is pinned: the image is `python:slim` and `requirements.txt` names packages only.
+- Python packages live in `./lib` and browser libraries in `static/vendor/`, both filled by `./install.sh` (pip in `python:slim`, npm in `node:slim`); never system packages, and no Node on the host. Nothing is pinned: `requirements.txt` and `package.json` name packages only, and `.npmrc` turns off the lockfile.
 - The web server imports only the standard library and this project's light modules. Anything needing Valhalla, DuckDB, ReportLab or openpyxl is a task in `app/work.py`, run as a child process; a solve is `app/plan.py` as a child process. Keep it that way: the server idles at about 35 MB.
 - Pages say distances in feet and miles (`checks.far`); the code measures and compares in meters.
 - The job volume holds only what the app writes. Do not copy data into `jobs/` by hand; stops arrive through the page's Import form.
@@ -37,15 +37,15 @@ Served at https://routing.lucent.tools (HTTP Basic; the app checks only the pass
 | `static/map.js` | MapLibre map over local vector tiles; stops are HTML links with `interestfor` hint popovers |
 | `static/spot.js` | The hand-check map: the checked row's spots (in use, `.est` pin, last import) framed together, no closer than zoom 15 (about half a mile across); on a stop's page a click fills in coordinates |
 | `static/base.js` | The MapLibre style both maps share: local basemap with overlay layers under its labels |
-| `static/` | Vendored MapLibre, Protomaps basemap styles, sprites. Nothing else is fetched from outside except the map's label fonts, which `base.js` loads from Protomaps' host (`protomaps.github.io/basemaps-assets`); offline, MapLibre draws the labels itself in the browser's sans-serif |
+| `static/vendor/` | Not in git: MapLibre and the Protomaps basemap styles copied out of `node_modules`, and the Protomaps sprites downloaded, by `scripts/vendor.mjs` after `npm install`. `package.json` names packages only and there is no lockfile, so each `./install.sh` takes the newest. Nothing else is fetched from outside except the map's label fonts, which `base.js` loads from Protomaps' host (`protomaps.github.io/basemaps-assets`); offline, MapLibre draws the labels itself in the browser's sans-serif |
 | `data/tiles/` | Protomaps vector tiles, `z/x/y.mvt.gz`, zoom 0–15, for longitude -85.0 to -82.9 and latitude 35.15 to 36.65 only. A stop outside that box shows a blank map up close: widen the box in `scripts/fetch_tiles.mjs` and rerun it (it fetches only what is missing) |
-| `data/`, `lib/`, `jobs/`, `.env` | Not in git: reference data, installed packages, the job volume, secrets |
+| `data/`, `lib/`, `node_modules/`, `jobs/`, `.env` | Not in git: reference data, installed packages, the job volume, secrets |
 | `scripts/` | One-off builders of the reference data and the palette |
 
 ## Run and deploy
 
 ```
-./install.sh                         # once, and after `docker compose pull`: fills ./lib with the Python packages
+./install.sh                         # once, and after `docker compose pull`: fills ./lib and static/vendor/
 docker compose up -d                 # app + cloudflared tunnel
 docker compose restart app           # after any change under app/
 docker compose logs -f app
@@ -93,5 +93,5 @@ Each needs internet and is rarely needed:
 - `scripts/fetch_addresses.py`: address points for East Tennessee into `data/addresses.parquet`.
 - Road graph: download the Geofabrik Tennessee extract to `data/tennessee-latest.osm.pbf`, then run pyvalhalla's `valhalla_build_tiles` (in `lib/bin`) with its tile folder set to `data/valhalla`.
 - `scripts/backdrop.py`: major roads and towns for the printed map; needs `pip install osmium`.
-- `scripts/fetch_tiles.mjs`: web map tiles; needs `npm install --prefix vendor pmtiles`.
+- `scripts/fetch_tiles.mjs`: web map tiles; `pmtiles` comes from `package.json`.
 - `scripts/palette.mjs`: route colors into `app/palette.json`; needs `~/Ptree/apache/htdocs/colors/math.js`.

@@ -3,4 +3,5 @@ __pycache__
 data
 jobs
 lib
-vendor
+node_modules
+static/vendor

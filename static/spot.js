@@ -1,4 +1,4 @@
-import * as maplibregl from "/static/maplibre-gl.mjs";
+import * as maplibregl from "/static/vendor/maplibre-gl.mjs";
 import { style } from "/static/base.js";
 
 const id = (id) => document.getElementById(id);

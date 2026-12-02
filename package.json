@@ -1,0 +1,15 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Browser libraries for static/vendor/, newest on every ./install.sh; names only, like requirements.txt",
+  "dependencies": {
+    "maplibre-gl": "latest",
+    "@protomaps/basemaps": "latest"
+  },
+  "devDependencies": {
+    "pmtiles": "latest"
+  },
+  "scripts": {
+    "postinstall": "node scripts/vendor.mjs"
+  }
+}
