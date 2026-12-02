@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, unquote
 
 import colors
 import conf
+import floor as floors
 import job as jobs
 import plan
 import work
@@ -27,7 +28,7 @@ from checks import approved, fingerprint, keys
 from conf import HOST, JOBDIR, PASSWORD, PORT, ROOT
 from imports import archive_save, carry_over, import_stops
 from job import Job
-from pages import archive, index, place, printout, truck, unsold, year
+from pages import archive, floor, index, place, printout, staging, truck, unsold, year
 from solving import start_solve
 
 KINDS = {".mjs": "text/javascript", ".js": "text/javascript", ".css": "text/css", ".json": "application/json",
@@ -95,6 +96,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(archive(job))
         elif parts == ["unsold"]:
             self.send(unsold(job))
+        elif parts == ["floor"]:
+            self.send(floor(job))
         elif parts == ["year"]:
             y = parse_qs(self.path.partition("?")[2]).get("y", [""])[0]
             self.go(f"/year/{int(y)}" if y else "/")
@@ -165,6 +168,10 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/insert":
             plan.insert(job, int(form["id"]), int(form["truck"]), int(form["position"]))
             self.go(f"/truck/{form['truck']}")
+        elif self.path == "/staging":
+            # a staging square dragged or clicked into place on the floor plan: floor.js sets the answer in place
+            floors.place(JOBDIR, form["truck"], form["x"], form["y"])
+            self.send(staging(job), "application/json")
         elif self.path == "/remove":
             plan.remove(job, int(form["id"]))
             self.go(f"/place/{form['id']}")

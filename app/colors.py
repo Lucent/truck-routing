@@ -20,4 +20,11 @@ def css():
     out += [f':root:has([data-truck="{t}"]:hover) #map a:not([data-truck="{t}"]) {{ opacity: .12; }}\n'
             f':root:has([data-truck="{t}"]:hover) #map a[data-truck="{t}"] '
             f'{{ inline-size: auto; block-size: auto; min-inline-size: 1.5em; color: var(--ink); z-index: 2; }}' for t in trucks]
+    # the floor plan the same way: pointing at a truck's number, square, line or item fades every other truck's
+    out += [f':root:has([data-truck="{t}"]:hover) #floor [data-truck]:not([data-truck="{t}"]) {{ opacity: .08; }}' for t in trucks]
+    # and the truck whose radio is checked is drawn alone: the others lose their lines, squares, fills and tables
+    out += [f'#show-{t}:checked ~ #floor [data-truck]:not([data-truck="{t}"], .item), '
+            f'#show-{t}:checked ~ table:not([data-truck="{t}"]) {{ display: none; }}\n'
+            f'#show-{t}:checked ~ #floor .item:not([data-truck="{t}"]) :is(rect, circle) {{ fill: none; }}\n'
+            f'#show-{t}:checked ~ #floor .item:not([data-truck="{t}"]) text {{ fill: CanvasText; font-weight: normal; }}' for t in trucks]
     return "\n".join(out)

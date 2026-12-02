@@ -32,6 +32,21 @@ Items keep selling until the trucks leave. In the final stretch the plan holds s
 - An **import that only fits in what is new**: planned stops keep their truck and order, new ones are inserted, and canceled ones drop out.
 - **Worthwhile changes** lists up to five single moves or two-stop swaps that each save at least ten minutes of driving. Nothing changes until someone clicks one.
 
+## The show floor
+
+The items stand on a show floor before they are loaded, and the floor plan is an Illustrator file. The app
+reads it directly (it is a PDF inside) with the standard library:
+
+- every item's position, from its code written on the plan
+- what is solid: booths, platforms and tables are the closed outlines inside the hall
+- detail figures drawn to the side, mapped back onto their footprint on the floor
+
+Each truck has a staging square on the plan and one line in its color, from the square past every one of its
+items in the order that walks least, around everything solid (shortest paths on a grid, straightened and
+rounded). Trucks are routed in turn, and floor an earlier line uses costs more, so the lines run side by side
+and cross only where they must. Items are listed in loading order with the walk to the square. Drag a square
+and the lines are drawn again.
+
 ## Locations
 
 Geocoding is done locally against [Overture](https://overturemaps.org/) address points, queried with DuckDB.

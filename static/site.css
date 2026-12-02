@@ -2,9 +2,24 @@
 :root:has(#dark:checked) { color-scheme: dark; }
 /* one content column; the header and the print bar run edge to edge and pad themselves in to it */
 :root { --column: 75rem; --gutter: max(1rem, calc((100vw - var(--column)) / 2)); --brand: #1f4d3a; }
-body { margin: 0; }
+/* Ptable's surfaces: a soft page, and on it sheets lifted by a two-layer shadow that deepens under the pointer */
+:root {
+	--page: light-dark(rgb(243, 246, 248), black);
+	--sheet: light-dark(white, #191919);
+	--lightshadow: light-dark(rgb(0 0 0 / .12), rgb(255 255 255 / .12));
+	--darkshadow: light-dark(rgb(0 0 0 / .24), rgb(255 255 255 / .24));
+	--resting: 0 1px 3px var(--lightshadow), 0 1px 2px var(--darkshadow);
+	--raised: 0 2px 4px var(--lightshadow), 0 2px 3px var(--darkshadow);
+	--pressed: inset 0 1px 3px rgb(0 0 0 / .24), inset 0 1px 2px rgb(0 0 0 / .48);
+	--corner: .3rem;
+	--lift: box-shadow .3s cubic-bezier(.25, .8, .25, 1);
+}
+body { margin: 0; background: var(--page); }
 main { padding: 0 var(--gutter) 3em; }
-header { display: flex; flex-wrap: wrap; align-items: center; gap: .5em 2em; padding: .8em var(--gutter); background: var(--brand); color: white; }
+header { position: relative; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: .5em 2em; padding: .8em var(--gutter); background: var(--brand); color: white; box-shadow: var(--raised); }
+/* every sheet: the maps, the tables, a route's column, a group of settings */
+#map, #spot, #floor, table, .routes section, .since section, fieldset.fields { border: none; border-radius: var(--corner); background: var(--sheet); box-shadow: var(--resting); }
+.routes section, .since section, #floor { overflow: hidden; }
 header a { color: inherit; }
 header > a:first-child { display: flex; align-items: center; gap: .6em; text-decoration: none; }
 header svg { block-size: 2.4em; }
@@ -13,12 +28,12 @@ header nav { flex: 1; }
 header form { margin: 0; }
 header select { font: inherit; padding: .3em .5em; }
 nav { display: flex; flex-wrap: wrap; gap: .25em 1.2em; }
-body > nav { padding: .6em var(--gutter); border-block-end: 1px solid GrayText; }
+body > nav { padding: .6em var(--gutter); background: var(--sheet); box-shadow: var(--resting); }
 h2 { margin-block: 1.6em .5em; }
 
 /* the hand check: the list on one side, on the other a map of the checked row's spots */
 .checks { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18em, 26em); gap: 1em; align-items: start; }
-#spot { position: sticky; inset-block-start: 1em; overflow: hidden; block-size: 26em; margin: 0; border: 1px solid GrayText; }
+#spot { position: sticky; inset-block-start: 1em; overflow: hidden; block-size: 26em; margin: 0; }
 #spot-canvas { position: absolute; inset: 0; }
 /* each spot is a shape with its name beside it: the location in use a disc, a pin a ring, the last import a square */
 #spot > [data-lon] { position: absolute; z-index: 1; translate: -50% -50%; inline-size: .9em; block-size: .9em; box-sizing: border-box; border: .2em solid CanvasText; border-radius: 1em; outline: 2px solid Canvas; background: CanvasText; }
@@ -30,7 +45,11 @@ h2 { margin-block: 1.6em .5em; }
 /* controls take the page's text instead of the browser's smaller control font, with room to hit */
 button, input, textarea { font: inherit; }
 input, textarea { padding: .4em .5em; }
-button, ::file-selector-button { padding: .6em 1.3em; font-weight: 600; cursor: pointer; }
+/* a button is a raised sheet in the brand's green: it lifts under the pointer and sinks when pressed */
+button, ::file-selector-button { padding: .6em 1.3em; border: none; border-radius: var(--corner); background: var(--brand); color: white; box-shadow: var(--resting); font-weight: 600; cursor: pointer; transition: var(--lift); }
+button:hover, ::file-selector-button:hover { box-shadow: var(--raised); }
+button:active { box-shadow: var(--pressed); }
+:is(input, textarea, select):where(:not([type=radio], [type=checkbox], [type=file])) { border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); border-radius: var(--corner); background: var(--sheet); }
 form { margin-block: 1em; }
 /* browsers take dropped files only on the file input itself, so the input is the big dashed box */
 .drop { display: grid; gap: .5em; font-weight: 600; }
@@ -39,7 +58,6 @@ progress { inline-size: min(30em, 60vw); block-size: 1.5em; vertical-align: midd
 table { border-collapse: collapse; }
 /* each route a column in its truck's color; a stop moving in is marked, one moving out struck through */
 .routes { display: grid; grid-template-columns: repeat(auto-fill, minmax(15em, 1fr)); gap: 1em; align-items: start; }
-.routes section, .since section { border: 1px solid GrayText; }
 .routes h4 { margin: 0; padding: .4em .7em; background: var(--c); color: var(--ink); }
 .routes h4 a { color: inherit; }
 .routes p, .routes ol, .routes ul { margin: .5em .7em; }
@@ -52,6 +70,9 @@ del { color: GrayText; }
 .since ul, .since p { margin: 0 .7em .7em; }
 .moves li { padding-block: .25em; border-inline-start: .4em solid var(--c); padding-inline-start: .5em; margin-block: .3em; }
 th, td { padding: .3em .7em; text-align: start; border-block-end: 1px solid color-mix(in srgb, GrayText 35%, transparent); }
+tbody tr:last-child > * { border-block-end: none; }
+tbody tr:hover { background: color-mix(in srgb, CanvasText 5%, transparent); }
+caption { padding: .5em .7em; text-align: start; font-weight: 600; }
 .n { text-align: end; font-variant-numeric: tabular-nums; }
 tr[data-truck] > :first-child, #map a { background: var(--c); color: var(--ink); }
 tr[data-truck] > :first-child a { color: inherit; }
@@ -66,10 +87,10 @@ fieldset.fields legend { font-weight: bold; }
 /* the main page is four sections in the order the work goes; a band opens each, and the bar under the header jumps to them */
 main > section { margin-block-start: 3em; }
 main > section > h2 { margin: 0 0 1em; padding: .4em .8em; background: color-mix(in srgb, var(--brand) 15%, Canvas); border-inline-start: .5em solid var(--brand); }
-main > nav { position: sticky; inset-block-start: 0; z-index: 3; padding-block: .6em; background: Canvas; border-block-end: 1px solid GrayText; }
+main > nav { position: sticky; inset-block-start: 0; z-index: 3; padding-block: .6em; background: var(--page); border-block-end: 1px solid color-mix(in srgb, GrayText 35%, transparent); }
 h3 { margin-block: 1.8em .5em; }
 
-#map { position: relative; overflow: hidden; block-size: 80vh; margin-block: 1em; margin-inline: 0; border: 1px solid GrayText; }
+#map { position: relative; overflow: hidden; block-size: 80vh; margin-block: 1em; margin-inline: 0; }
 #canvas { position: absolute; inset: 0; }
 #map > [data-lon] { position: absolute; z-index: 1; translate: -50% -50%; }
 /* a stop is a plain dot in its truck's color; pointing at a truck turns its dots into numbered bubbles (map.css) */
@@ -80,3 +101,44 @@ h3 { margin-block: 1.8em .5em; }
 .endgame { margin-block: 1em; padding: .5em 1.5em 1em; border: .4em solid Mark; font-size: larger; }
 .endgame legend { font-weight: bold; }
 .endgame label { display: block; margin-block: .7em; }
+
+/* the show floor: the plan's own outlines and labels, each truck's items and walks in its color */
+#floor { margin-block: 1em; margin-inline: 0; }
+#floor svg { display: block; }
+#floor path { fill: none; stroke: CanvasText; stroke-width: 2; }
+#floor .solid { fill: GrayText; stroke: none; }
+#floor text { fill: CanvasText; text-anchor: middle; dominant-baseline: central; }
+#floor [data-truck] > path { stroke: var(--c); stroke-width: 6; stroke-linejoin: round; stroke-linecap: round; }
+#floor line { stroke: var(--c); stroke-width: 2; }
+#floor [data-truck] :is(rect, circle) { fill: var(--c); }
+#floor [data-truck] text { fill: var(--ink); font-weight: bold; }
+/* a staging square: the truck's number, sized in the plan's own units, dragged with the pointer */
+#floor .spot { cursor: grab; touch-action: none; filter: drop-shadow(0 3px 4px var(--darkshadow)); }
+#floor .spot:hover { filter: drop-shadow(0 8px 10px var(--darkshadow)); }
+#floor .spot:active { cursor: grabbing; }
+#floor .spot rect { stroke: var(--sheet); stroke-width: 4; }
+#floor [data-truck] { transition: opacity .15s, filter .3s cubic-bezier(.25, .8, .25, 1); }
+/* a moved square: the lines go faint while the new ones are worked out, then each morphs to where it now runs */
+#floor .line path { transition: d .6s; }
+#floor[aria-busy=true] .line { opacity: .35; }
+/* the radios pick which truck is drawn (trucks.css); with every truck drawn, no loading table shows.
+   They are Ptable's tabs: the radio sits unseen behind its label, a raised sheet in the truck's color, and the checked one is underlined in its own ink */
+.stage { display: flex; flex-wrap: wrap; gap: .6rem; align-items: start; }
+.stage > figure { flex: 1 0 100%; margin-block: 0; }
+.stage > input { position: absolute; opacity: 0; pointer-events: none; }
+.stage > label { padding: .5em 1.1em; border-radius: var(--corner); background: var(--sheet); box-shadow: var(--resting); font-weight: 600; cursor: pointer; transition: var(--lift); }
+.stage > label[data-truck] { background: var(--c); color: var(--ink); }
+.stage > label:hover { box-shadow: var(--raised); }
+.stage > :checked + label { box-shadow: inset 0 -.25em currentColor, var(--raised); }
+.stage > :focus-visible + label { outline: 2px solid CanvasText; outline-offset: 2px; }
+#show-all:checked ~ table { display: none; }
+/* the last choice draws no truck: the unsold items and the ones going out for delivery are filled, from the spreadsheet */
+/* unsold is the one to act on: a fluorescent danger red in both themes */
+:root { --unsold: #ff1744; --delivery: light-dark(#7cc4a0, #2f6f55); }
+#floor [data-status=unsold] > * { filter: drop-shadow(0 0 6px var(--unsold)); }
+#show-status:not(:checked) ~ #floor [data-status] { display: none; }
+#floor [data-status=unsold] > *, tr[data-status=unsold] > :first-child { fill: var(--unsold); background: var(--unsold); }
+#floor [data-status=delivery] > *, tr[data-status=delivery] > :first-child { fill: var(--delivery); background: var(--delivery); }
+#show-status:checked ~ #floor [data-truck]:not(.item), #show-status:checked ~ table[data-truck] { display: none; }
+#show-status:checked ~ #floor .item :is(rect, circle) { fill: none; }
+#show-status:checked ~ #floor .item text { fill: CanvasText; font-weight: normal; }

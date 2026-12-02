@@ -2,9 +2,9 @@
 
 usage: pdf.py JOBDIR
 
-  truck-NN.pdf     page 1 the loading sheet, then stop-by-stop driving directions
-  load-sheets.pdf  every truck's loading sheet, one per page, for the showroom floor
-  pick-list.pdf    ride-along items (everything after the first code on a stop) and their truck
+  truck-NN.pdf     page 1 the loading sheet, then its floor page, then stop-by-stop driving directions
+  load-sheets.pdf  every truck's loading sheet and floor page, a page each, for the showroom floor
+  pick-list.pdf    ride-along items (everything after the first code on a stop) and their truck, then every truck's floor page
   overview-map.pdf every stop and route on a map (see map.py)
 """
 import json
@@ -17,10 +17,11 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
-from reportlab.platypus import KeepInFrame, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Flowable, KeepInFrame, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 import matrix
 import plan
+from colors import PALETTE, ink
 from job import Job, codes
 
 WIDTH = letter[0] - 1.0 * inch
@@ -71,6 +72,91 @@ def load_sheet(job, truck, ids):
                            ("TOPPADDING", (0, 1), (-1, -1), 7), ("BOTTOMPADDING", (0, 1), (-1, -1), 9)]))
     flow += [t, banner("DOOR END", "load these LAST, they come off FIRST")]
     # always exactly one page, shrunk to fit if a truck has many stops, so the sheets can be taped down one per truck
+    return [KeepInFrame(WIDTH - 12, letter[1] - 0.9 * inch - 12, flow, mode="shrink")]
+
+
+class FloorMap(Flowable):
+    """The show floor with one truck on it, from floor.json: its line, its staging square, and a numbered
+    dot on each of its items, numbered in loading order. The plan is drawn 36 inches wide, so at page width
+    its item codes are too small to read: the dots carry numbers, and the list under the map names them.
+    An item in a detail figure gets its dot twice, in the figure and where it stands on the floor."""
+
+    def __init__(self, data, truck, width):
+        super().__init__()
+        self.data, self.truck, self.k = data, truck, width / data["width"]
+        self.width, self.height = width, data["height"] * self.k
+
+    def draw(self):
+        c, data, k = self.canv, self.data, self.k
+        at = lambda x, y: (x * k, self.height - y * k)
+        mine = data["trucks"][str(self.truck)]
+        fill = colors.HexColor(PALETTE[(self.truck - 1) % len(PALETTE)])
+        text = getattr(colors, ink(PALETTE[(self.truck - 1) % len(PALETTE)]))
+
+        def trace(points):
+            p = c.beginPath()
+            p.moveTo(*at(*points[0]))
+            for q in points[1:]:
+                p.lineTo(*at(*q))
+            return p
+
+        c.setLineWidth(0.4)
+        c.setFillColor(colors.lightgrey)
+        for o in data["outlines"]:
+            c.drawPath(trace(o["points"]), stroke=1, fill=int(o["solid"]))
+        c.setFillColor(colors.black)
+        size_of = {}
+        for l in data["labels"]:
+            size_of[l["code"]] = l["size"]
+            if l["size"] * k >= 4.5 and not l["turned"]:
+                c.setFont("Helvetica", l["size"] * k)
+                c.drawCentredString(l["x"] * k, self.height - l["y"] * k - l["size"] * k * .35, l["text"])
+        c.setStrokeColor(fill)
+        c.setLineJoin(1)
+        c.setLineCap(1)
+        c.setLineWidth(0.6)
+        for w in mine["walks"]:
+            if w["stand"]:
+                c.drawPath(trace([w["stand"], data["items"][w["code"]]["at"]]))
+        c.setLineWidth(2)
+        c.drawPath(trace(mine["line"]))
+        c.setStrokeColor(colors.black)
+        c.setLineWidth(0.5)
+        c.setFont("Helvetica-Bold", 7.5)
+        for n, w in enumerate(mine["walks"], start=1):
+            if not w["stand"]:
+                continue
+            item = data["items"][w["code"]]
+            # a booth's dot sits above its name, which is big enough to read
+            lift = size_of[w["code"]] * .6 + 8 / k if size_of[w["code"]] > 20 else 0
+            for x, y in {(item["x"], item["y"] - lift), (item["at"][0], item["at"][1] - lift)}:
+                c.setFillColor(fill)
+                c.circle(*at(x, y), 6.5, stroke=1, fill=1)
+                c.setFillColor(text)
+                c.drawCentredString(x * k, self.height - y * k - 2.7, str(n))
+        x, y = at(*mine["spot"])
+        c.setFillColor(fill)
+        c.roundRect(x - 9, y - 9, 18, 18, 3, stroke=1, fill=1)
+        c.setFillColor(text)
+        c.setFont("Helvetica-Bold", 10)
+        c.drawCentredString(x, y - 3.5, "T")
+
+
+def floor_page(job, data, truck, ids):
+    """One page for the people bringing a truck's items out: the floor with its line, and under it the
+    items in the order to bring them."""
+    stop_of = {c: n for n, i in enumerate(ids, start=1) for c in codes(job.stop(i)["items"])}
+    rows = [[str(n), w["code"], f'{w["feet"]} ft' if w["stand"] else "not on the plan", f'stop {stop_of[w["code"]]}']
+            for n, w in enumerate(data["trucks"][str(truck)]["walks"], start=1)]
+    t = Table([["bring", "item", "walk to the square", "comes off at"]] + rows,
+              colWidths=[0.8 * inch, 2.2 * inch, 2.2 * inch, 1.6 * inch], repeatRows=1)
+    t.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 13), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 10),
+                           ("FONT", (0, 1), (1, -1), "Helvetica-Bold", 13),
+                           ("GRID", (0, 1), (-1, -1), 0.5, colors.black), ("BOTTOMPADDING", (0, 1), (-1, -1), 6)]))
+    flow = [Paragraph(f"TRUCK {job.label(truck)} &nbsp; on the floor", style(28, True, after=4)),
+            Paragraph("Bring the items to the square marked T in number order: number 1 goes on the truck first and comes "
+                      "off last. The line starts at the square and passes every one of them.", style(11, after=8)),
+            FloorMap(data, truck, WIDTH - 12), Spacer(1, 8), t]
     return [KeepInFrame(WIDTH - 12, letter[1] - 0.9 * inch - 12, flow, mode="shrink")]
 
 
@@ -183,14 +269,18 @@ def write_all(job):
     out = job.dir / "pdf"
     out.mkdir(exist_ok=True)
     ms = [m for m in plan.metrics(job) if m["ids"]]
+    # once a floor plan has been read (pages.floorplan), each truck's loading sheet is followed by its floor page
+    known = job.dir / "floor.json"
+    data = json.loads(known.read_text()) if known.exists() else None
+    on_floor = lambda m: [PageBreak()] + floor_page(job, data, m["truck"], m["ids"]) if data else []
     sheets = []
     for m in ms:
         sheet = load_sheet(job, m["truck"], m["ids"])
         build(out / f"truck-{m['truck']:02d}.pdf",
-              sheet + [PageBreak()] + route_pages(job, m["truck"], m["ids"], m))
-        sheets += load_sheet(job, m["truck"], m["ids"]) + [PageBreak()]
+              sheet + on_floor(m) + [PageBreak()] + route_pages(job, m["truck"], m["ids"], m))
+        sheets += load_sheet(job, m["truck"], m["ids"]) + on_floor(m) + [PageBreak()]
     build(out / "load-sheets.pdf", sheets[:-1])
-    build(out / "pick-list.pdf", pick_list(job, ms))
+    build(out / "pick-list.pdf", pick_list(job, ms) + [x for m in ms for x in on_floor(m)])
     build(out / "call-sheet.pdf", call_sheet(job, ms))
     import map
     map.write(job)

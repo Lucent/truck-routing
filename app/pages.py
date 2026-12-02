@@ -1,6 +1,7 @@
 """Every page of the site, built from the job's files. Fixed markup lives in templates/."""
 import csv
 import json
+import math
 import re
 import time
 from html import escape
@@ -206,9 +207,180 @@ def inventory(job):
         return None, None
     newest = max(sheets, key=lambda f: f.stat().st_mtime)
     cache = job.dir / "items.json"
-    if not cache.exists() or cache.stat().st_mtime < newest.stat().st_mtime:
+    # work.py itself counts: what the task writes changes with it
+    if not cache.exists() or cache.stat().st_mtime < max(newest.stat().st_mtime, (ROOT / "app" / "work.py").stat().st_mtime):
         work.run("items", newest, cache)
     return newest, json.loads(cache.read_text())
+
+
+def floorplan(job):
+    """(file, floor.json) from the newest floor plan dropped with the past years' files; (None, None) before
+    there is one. A task reads the plan and works out the walks again whenever the plan, the stops, the
+    routes or a staging spot is newer than what it last wrote."""
+    plans = [*ARCHIVE.glob("*.ai")]
+    if not plans:
+        return None, None
+    newest = max(plans, key=lambda f: f.stat().st_mtime)
+    cache, placed = job.dir / "floor.json", job.dir / "staging.json"
+    # floor.py itself counts: what it writes changes with it
+    changed = max(newest.stat().st_mtime, placed.stat().st_mtime if placed.exists() else 0,
+                  (ROOT / "app" / "floor.py").stat().st_mtime, *stamp(job))
+    if not cache.exists() or cache.stat().st_mtime < changed:
+        work.run("floor", job.dir, newest)
+    return newest, json.loads(cache.read_text())
+
+
+def drawn(points):
+    """A truck's line as an SVG path. Every line has the same number of points, so one morphs into another."""
+    return "M" + "L".join(f"{x:g} {y:g}" for x, y in points)
+
+
+def backing(l):
+    """The filled shape behind an item's label: a small item's circle, or a box behind a booth's big label."""
+    wide = 0.62 * l["size"] * len(l["text"])
+    return (f'<rect x="{l["x"] - wide / 2 - 6:.1f}" y="{l["y"] - l["size"] * .65:.1f}" width="{wide + 12:.1f}" height="{l["size"] * 1.3:.1f}"/>'
+            if l["size"] > 20 else f'<circle cx="{l["x"]}" cy="{l["y"]}" r="17"/>')
+
+
+def floor_svg(job, data, trucks, status={}):
+    """The floor plan as a drawing, with these trucks on it: each one's items filled in its color, and its
+    line from its staging square past each of them. The squares drag (floor.js). status names what the
+    spreadsheet says of an item, by its code; those are filled too, for the stylesheet to show in place
+    of the trucks."""
+    shown = {t: data["trucks"][str(t)] for t in trucks}
+    truck_of = {w["code"]: t for t, v in shown.items() for w in v["walks"]}
+    line = lambda o: "M" + " ".join(f"{x:g} {y:g}" for x, y in o["points"])
+    out = [f'<figure id="floor"><svg viewBox="0 0 {data["width"]:g} {data["height"]:g}">',
+           f'<path class="solid" d="{"".join(line(o) for o in data["outlines"] if o["solid"])}"/>',
+           f'<path class="outline" d="{"".join(line(o) for o in data["outlines"])}"/>']
+    out += [f'<g data-status="{status[l["code"]]}">{backing(l)}</g>' for l in data["labels"] if l["code"] in status]
+    for t, v in shown.items():
+        # an item standing well back from the line, on its platform or in a figure's footprint, gets a tie to it
+        ties = "".join(f'<line x1="{w["stand"][0]}" y1="{w["stand"][1]}" x2="{a[0]}" y2="{a[1]}"/>' for w in v["walks"]
+                       if w["stand"] and math.dist(w["stand"], a := data["items"][w["code"]]["at"]) > 30)
+        out.append(f'<g data-truck="{t}" class="line"><path d="{drawn(v["line"])}"/>{ties}</g>')
+    for l in data["labels"]:
+        t = truck_of.get(l["code"])
+        turn = f' transform="rotate(-90 {l["x"]} {l["y"]})"' if l["turned"] else ""
+        text = f'<text x="{l["x"]}" y="{l["y"]}" font-size="{l["size"]}"{turn}>{escape(l["text"])}</text>'
+        if t is None:
+            out.append(text)
+            continue
+        ax, ay = data["items"][l["code"]]["at"]
+        there = f'<circle cx="{ax}" cy="{ay}" r="8"/>' if (ax, ay) != (l["x"], l["y"]) else ""
+        out.append(f'<g data-truck="{t}" class="item">{backing(l)}{there}{text}</g>')
+    for t, v in shown.items():
+        x, y = v["spot"]
+        out.append(f'<g data-truck="{t}" class="spot" transform="translate({x} {y})"><title>Truck {job.label(t)}: drag to where its '
+                   f'items are staged</title><rect x="-30" y="-30" width="60" height="60" rx="8"/><text font-size="34">{job.label(t, short=True)}</text></g>')
+    out.append("</svg></figure>")
+    return "\n".join(out)
+
+
+def staged(job, data, n):
+    """One truck's items in the order they are brought out, with how far each is from the staging square on
+    foot. floor.js rewrites a distance by its item's code when a square moves."""
+    walks = data["trucks"][str(n)]["walks"]
+    rows = "".join(f'<tr><td class="n">{k}<td><b>{escape(w["code"])}</b>'
+                   + (f'<td class="n" data-code="{escape(w["code"])}">{w["feet"]} ft' if w["stand"] else "<td>not on the floor plan")
+                   for k, w in enumerate(walks, start=1))
+    return (f'<table data-truck="{n}"><caption>Truck {job.label(n)} in loading order: the first one brought out goes on the '
+            'truck first and comes off last</caption>'
+            '<thead><tr><th class="n">Bring<th>Item<th class="n">Walk<tbody>' + rows + "</table>")
+
+
+def stage(job, data, trucks, pick="", status={}, more=""):
+    """The floor plan with these trucks' lines and loading tables, and the script that moves the squares."""
+    return ('<section class="stage">' + pick + floor_svg(job, data, trucks, status) + "".join(staged(job, data, t) for t in trucks)
+            + more + '</section><script type="module" src="/static/floor.js"></script>')
+
+
+def by_code(codes):
+    """Codes in the order people read them: F-2 before F-10, the F's before the L's."""
+    return sorted(codes, key=lambda c: (c.split("-")[0], int(re.search(r"\d+|$", c)[0] or 0)))
+
+
+def floor_checks(job, data, items):
+    """Everything the spreadsheet, the floor plan and the routes disagree about, each as (what, the codes).
+    A check that finds nothing says nothing."""
+    on_plan, delivery, pickup = set(data["items"]), items["delivery"], set(items["pickup"])
+    unsold = {r["code"] for r in items["unsold"]}
+    sheet = set(items["listed"]) | set(items["sold"]) | unsold
+    stops = {c: s for s in job.stops for c in keys(s["items"])}
+    on_truck = {c for ids in job.routes.values() for i in ids for c in keys(job.stop(i)["items"])}
+    found = [
+        ("Sold for delivery, but not on the floor plan", set(delivery) - on_plan),
+        ("Sold for pick-up, but not on the floor plan", pickup - on_plan),
+        ("Unsold, but not on the floor plan", unsold - on_plan),
+        ("On the floor plan, but not in the spreadsheet", on_plan - sheet),
+        ("Written twice on the floor plan", set(data["twice"])),
+        ("On the Delivery tab with no Route #", {c for c, r in delivery.items() if not r["route"]}),
+        ("On the Delivery tab, but not among the imported stops: import the spreadsheet again", set(delivery) - set(stops)),
+        ("Among the imported stops, but not on the Delivery tab", set(stops) - set(delivery)),
+        ("A delivery stop that is on no truck", {c for c in stops if c not in on_truck and stops[c]["truck"].strip().lower() != "x"}),
+        ("A delivery stop kept off every truck (truck x)", {c for c in stops if stops[c]["truck"].strip().lower() == "x"}),
+        ("On a truck, but the spreadsheet has it for pick-up", on_truck & pickup),
+        ("On a truck, but the spreadsheet has it unsold", on_truck & unsold),
+        ("Deliver With names an item that is not on the Delivery tab", {c for c, r in delivery.items() if r["with"] and r["with"] not in delivery}),
+        ("Sold, with a D/P that is neither D nor P", {f"{c} ({v or 'blank'})" for c, v in items["odd"].items()}),
+        ("On both the Sold and the Avaliable tab", set(items["sold"]) & unsold),
+        ("On the Full List, but on neither the Sold nor the Avaliable tab", set(items["listed"]) - set(items["sold"]) - unsold),
+        ("On the Sold or the Avaliable tab, but not on the Full List", (set(items["sold"]) | unsold) - set(items["listed"])),
+    ]
+    out = [f"<li><b>{what} ({len(codes)}):</b> {escape(', '.join(by_code(codes)))}</li>" for what, codes in found if codes]
+    if data["blank"]:
+        out.append(f'<li><b>Circles on the floor plan with no code in them ({len(data["blank"])}).</b> '
+                   "Each could be one of the items the plan is missing.</li>")
+    words = sorted({l["text"] for l in data["labels"] if not l["code"]})
+    out.append(f"<li><b>Other text on the floor plan, read as labels and not as items:</b> {escape(', '.join(words))}</li>")
+    return out
+
+
+def staging(job):
+    """What moving a square changes, for floor.js to set in place: every truck's line, and every item's walk."""
+    _, data = floorplan(job)
+    return json.dumps({"lines": {t: drawn(v["line"]) for t, v in data["trucks"].items()},
+                       "feet": {w["code"]: w["feet"] for v in data["trucks"].values() for w in v["walks"]}})
+
+
+def floor(job):
+    """The show floor: every truck's items, and its line from where its load is staged past each of them."""
+    source, data = floorplan(job)
+    if not source:
+        return page(job, "Floor", '<h1>Floor</h1><p>No floor plan yet. Drop the Illustrator file (.ai) on '
+                    '<a href="/archive">Past years\' files</a>.</p>')
+    trucks = [int(t) for t, v in data["trucks"].items() if v["walks"]]
+    missing = sorted({w["code"] for v in data["trucks"].values() for w in v["walks"] if not w["stand"]})
+    # the checked radio is which truck is drawn: trucks.css hides the rest, floor.js reads it for a click on the plan
+    pick = ('<input type="radio" name="show" id="show-all" checked><label for="show-all">All trucks</label>' + "".join(
+        f'<input type="radio" name="show" id="show-{t}"><label for="show-{t}" data-truck="{t}">{job.label(t)}</label>' for t in trucks))
+    sheet, items = inventory(job)
+    status, sold, checks = {}, "", ""
+    if sheet:
+        # the last choice draws no truck: what is still for sale, and what is going out on the trucks at all
+        unsold = [r["code"] for r in items["unsold"]]
+        status = {c: "delivery" for c in items["delivery"]} | {c: "unsold" for c in unsold}
+        pick += '<input type="radio" name="show" id="show-status"><label for="show-status">Unsold + delivery</label>'
+        row = lambda kind, name, codes: (f'<tr data-status="{kind}"><td>{name}<td class="n">{len(codes)}'
+                                         f'<td class="n">{len(set(codes) & set(data["items"]))}<td>{escape(", ".join(by_code(codes)))}')
+        sold = ('<table data-show="status"><caption>What the spreadsheet says of the items on the floor</caption>'
+                '<thead><tr><th>Status<th class="n">Items<th class="n">On the plan<th>Codes<tbody>'
+                + row("unsold", "Unsold", unsold) + row("delivery", "Sold, to deliver", list(items["delivery"]))
+                + f'<tr><td>Sold, to pick up<td class="n">{len(items["pickup"])}'
+                  f'<td class="n">{len(set(items["pickup"]) & set(data["items"]))}<td>left plain</table>')
+        checks = (f"<h2>Checks</h2><p>Where <i>{escape(sheet.name)}</i>, uploaded {when(sheet.stat().st_mtime)}, the floor plan, "
+                  f"and the routes disagree.</p><ul>{''.join(floor_checks(job, data, items))}</ul>")
+    out = ["<h1>Floor</h1>",
+           f'<p>{len(data["items"])} items located on <i>{escape(source.name)}</i>, saved {when(source.stat().st_mtime)}. '
+           "Each truck's items are filled in its color, and its line runs from the square where that truck's load is "
+           "staged past every one of them, keeping clear of the other trucks' lines. Point at a truck to see it among "
+           "the others; pick one to draw it alone, with its loading order. Drag a square to move it, or with one truck "
+           f"picked, click the plan to put it there. Distances take a booth square as {data['booth_feet']} feet across.</p>",
+           stage(job, data, trucks, pick, status, sold)]
+    if missing:
+        out.append(f'<p><mark>On a truck but not on the floor plan: {escape(", ".join(missing))}.</mark></p>')
+    out.append(checks)
+    return page(job, "Floor", "\n".join(out))
 
 
 def unsold(job):
@@ -401,6 +573,11 @@ def truck(job, n):
     out.append("</table>")
     out.append("<h2>Loading order</h2><p>First in rides at the cab end; last in sits at the door and comes off first.</p><ol>"
                + "".join(f"<li><b>{escape(job.stop(i)['items'])}</b></li>" for i in reversed(m["ids"])) + "</ol>")
+    source, data = floorplan(job)
+    if source and m["ids"]:
+        out.append("<h2>On the floor</h2><p>This truck's line runs from the square where its load is staged past each of its items. "
+                   'Drag the square, or click the plan, to move it. <a href="/floor">Every truck</a></p>'
+                   + stage(job, data, [n]))
     return page(job, f"Truck {job.label(n)}", "\n".join(out))
 
 
@@ -447,9 +624,12 @@ def place(job, stop_id):
 
 
 def printout(job, name):
-    """A PDF from the job's pdf folder, rewritten first if the plan changed since it was printed."""
+    """A PDF from the job's pdf folder, rewritten first if the plan changed since it was printed, or a
+    staging square moved: the loading sheets and the pick list carry each truck's floor page."""
     path = job.dir / "pdf" / name
-    if not path.exists() or path.stat().st_mtime < max(stamp(job)):
+    source, _ = floorplan(job)
+    floor_changed = (job.dir / "floor.json").stat().st_mtime if source else 0
+    if not path.exists() or path.stat().st_mtime < max(floor_changed, *stamp(job)):
         # packets name each item's designer, from the spreadsheet as it stands now
         inventory(job)
         work.run("pdf", job.dir)
